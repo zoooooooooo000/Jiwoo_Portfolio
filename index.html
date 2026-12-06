@@ -1236,15 +1236,95 @@
       }
     }
 
+// 고정 대표작 3편 순서 (인게임 하이라이트, 발로란트 이중성, 데스 스트랜딩 2)
+    const PINNED_YOUTUBE_IDS = ["TxYSbk6DAGk", "elN1RiEeOHE", "cTk4kvXmgWs"];
+    let isMoreWorksOpen = false;
+
+    function toggleMoreWorks() {
+      playUiClickSound(560);
+      isMoreWorksOpen = !isMoreWorksOpen;
+      renderWorks();
+    }
+
+    function createWorkCardHtml(work, isPinned = false) {
+      const thumbUrl = `https://i.ytimg.com/vi/${work.youtubeId}/hqdefault.jpg`;
+      const badgesHtml = work.categories
+        .map(
+          (cat) =>
+            `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D1D0EC]/15 text-[#D1D0EC] border border-[#D1D0EC]/25">${cat}</span>`
+        )
+        .join("");
+
+      const pinnedBadge = isPinned
+        ? `<span class="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-[#D1D0EC] text-[#0B0B10] text-[11px] font-extrabold shadow">대표작</span>`
+        : "";
+
+      return `
+        <article
+          data-work-id="${work.id}"
+          class="work-card group cursor-pointer rounded-2xl bg-[#14141D] border ${isPinned ? "border-[#9FA4D1]/60" : "border-[#262638]"} hover:border-[#9FA4D1] overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 shadow-lg"
+        >
+          <div>
+            <!-- Thumbnail Container -->
+            <div class="relative aspect-video w-full bg-black overflow-hidden">
+              <img
+                src="${thumbUrl}"
+                alt="${work.title}"
+                loading="lazy"
+                class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
+              />
+              <div class="absolute inset-0 bg-gradient-to-t from-[#14141D] via-black/20 to-transparent"></div>
+              <span class="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-md text-xs font-mono font-bold text-[#D1D0EC] border border-white/10">
+                ${work.period}
+              </span>
+              ${pinnedBadge}
+              <!-- Play Button Overlay -->
+              <div class="absolute inset-0 flex items-center justify-center">
+                <div class="w-12 h-12 rounded-full bg-[#D1D0EC]/90 group-hover:bg-[#D1D0EC] flex items-center justify-center text-[#0B0B10] shadow-xl transform group-hover:scale-110 transition-all">
+                  <div class="w-9 h-9 rounded-full bg-[#9FA4D1] flex items-center justify-center text-white">
+                    <svg class="w-4 h-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Text Body -->
+            <div class="p-5">
+              <div class="flex flex-wrap gap-1.5 mb-2.5">
+                ${badgesHtml}
+              </div>
+              <h3 class="text-base sm:text-lg font-bold text-white group-hover:text-[#D1D0EC] transition-colors line-clamp-1">
+                ${work.title}
+              </h3>
+              <p class="mt-2 text-xs sm:text-sm text-zinc-400 line-clamp-2 leading-relaxed">
+                ${work.summary}
+              </p>
+            </div>
+          </div>
+
+          <div class="px-5 pb-4 pt-2 border-t border-white/5 flex items-center justify-between text-xs">
+            <span class="text-zinc-500 truncate max-w-[65%]">${work.credits}</span>
+            <span class="font-bold text-[#9FA4D1] group-hover:text-[#D1D0EC] flex items-center gap-1">
+              <span>영상 · 작업과정</span>
+              <span>→</span>
+            </span>
+          </div>
+        </article>
+      `;
+    }
+
     // Render Works Grid
     function renderWorks() {
+      if (typeof updateWorkCounts === "function") updateWorkCounts();
       const grid = document.getElementById("worksGrid");
       if (!grid) return;
 
       const filtered = PORTFOLIO_WORKS.filter((item) => {
         const matchesCat =
           selectedWorkCategory === "ALL" || item.categories.includes(selectedWorkCategory);
-        const q = workSearchQuery.trim().toLowerCase();
+        const q = (workSearchQuery || "").trim().toLowerCase();
         const matchesQuery =
           !q ||
           item.title.toLowerCase().includes(q) ||
@@ -1256,76 +1336,58 @@
       if (filtered.length === 0) {
         grid.innerHTML = `
           <div class="col-span-full py-16 text-center rounded-2xl bg-[#14141D] border border-[#262638]">
-            <p class="text-zinc-400 text-sm">조건에 맞는 작업물이 없습니다. 다른 카테고리나 검색어를 선택해 주세요.</p>
+            <p class="text-zinc-400 text-sm">조건에 맞는 작업물이 없습니다. 다른 카테고리를 선택해 주세요.</p>
           </div>
         `;
         return;
       }
 
-      grid.innerHTML = filtered
-        .map((work) => {
-          const thumbUrl = `https://i.ytimg.com/vi/${work.youtubeId}/hqdefault.jpg`;
-          const badgesHtml = work.categories
-            .map(
-              (cat) =>
-                `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D1D0EC]/15 text-[#D1D0EC] border border-[#D1D0EC]/25">${cat}</span>`
-            )
-            .join("");
+      // '전체 보기'일 때만 대표작 3편 상단 고정 + 나머지 폴더형 접기/펼치기 적용
+      if (selectedWorkCategory === "ALL" && !(workSearchQuery || "").trim()) {
+        const pinnedWorks = PINNED_YOUTUBE_IDS
+          .map((ytId) => filtered.find((w) => w.youtubeId === ytId))
+          .filter(Boolean);
+        const otherWorks = filtered.filter((w) => !PINNED_YOUTUBE_IDS.includes(w.youtubeId));
 
-          return `
-            <article
-              data-work-id="${work.id}"
-              class="work-card group cursor-pointer rounded-2xl bg-[#14141D] border border-[#262638] hover:border-[#9FA4D1] overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 shadow-lg"
-            >
-              <div>
-                <!-- Thumbnail Container -->
-                <div class="relative aspect-video w-full bg-black overflow-hidden">
-                  <img
-                    src="${thumbUrl}"
-                    alt="${work.title}"
-                    loading="lazy"
-                    class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
-                  />
-                  <div class="absolute inset-0 bg-gradient-to-t from-[#14141D] via-black/20 to-transparent"></div>
-                  <span class="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-md text-xs font-mono font-bold text-[#D1D0EC] border border-white/10">
-                    ${work.period}
-                  </span>
-                  <!-- Play Button Overlay (#D1D0EC + #9FA4D1 theme) -->
-                  <div class="absolute inset-0 flex items-center justify-center">
-                    <div class="w-12 h-12 rounded-full bg-[#D1D0EC]/90 group-hover:bg-[#D1D0EC] flex items-center justify-center text-[#0B0B10] shadow-xl transform group-hover:scale-110 transition-all">
-                      <div class="w-9 h-9 rounded-full bg-[#9FA4D1] flex items-center justify-center text-white">
-                        <svg class="w-4 h-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M8 5v14l11-7z" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+        let html = pinnedWorks.map((work) => createWorkCardHtml(work, true)).join("");
 
-                <!-- Card Text Body -->
-                <div class="p-5">
-                  <div class="flex flex-wrap gap-1.5 mb-2.5">
-                    ${badgesHtml}
-                  </div>
-                  <h3 class="text-base sm:text-lg font-bold text-white group-hover:text-[#D1D0EC] transition-colors line-clamp-1">
-                    ${work.title}
-                  </h3>
-                  <p class="mt-2 text-xs sm:text-sm text-zinc-400 line-clamp-2 leading-relaxed">
-                    ${work.summary}
-                  </p>
-                </div>
-              </div>
-
-              <div class="px-5 pb-4 pt-2 border-t border-white/5 flex items-center justify-between text-xs">
-                <span class="text-zinc-500 truncate max-w-[65%]">${work.credits}</span>
-                <span class="font-bold text-[#9FA4D1] group-hover:text-[#D1D0EC] flex items-center gap-1">
-                  <span>영상 · 작업과정</span>
-                  <span>→</span>
+        if (otherWorks.length > 0) {
+          html += `
+            <div class="col-span-full my-2 flex justify-center">
+              <button
+                type="button"
+                id="toggleMoreWorksBtn"
+                onclick="toggleMoreWorks()"
+                class="group w-full sm:w-auto inline-flex items-center justify-center gap-3.5 px-7 py-4 rounded-2xl bg-[#14141D] hover:bg-[#1C1C2A] border border-[#9FA4D1]/45 hover:border-[#D1D0EC] text-white font-bold text-sm sm:text-base shadow-lg transition-all duration-300"
+              >
+                <span class="w-9 h-9 rounded-xl bg-[#D1D0EC]/15 group-hover:bg-[#D1D0EC]/25 text-[#D1D0EC] flex items-center justify-center transition-colors">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${isMoreWorksOpen ? "M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2l1-5a2 2 0 00-2-2H9a2 2 0 00-2 2l-1 5a2 2 0 01-2 2z" : "M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"}" />
+                  </svg>
                 </span>
-              </div>
-            </article>
+                <span>${isMoreWorksOpen ? "포트폴리오 영상 접기" : "포트폴리오 영상 더보기"}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#D1D0EC]/15 text-[#D1D0EC] font-mono text-xs font-bold">
+                  +${otherWorks.length}
+                </span>
+                <svg class="w-4 h-4 text-[#9FA4D1] transition-transform duration-300 ${isMoreWorksOpen ? "rotate-180" : ""}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+            </div>
           `;
-        })
+
+          if (isMoreWorksOpen) {
+            html += otherWorks.map((work) => createWorkCardHtml(work, false)).join("");
+          }
+        }
+
+        grid.innerHTML = html;
+        return;
+      }
+
+      // 특정 카테고리 필터 선택 시에는 바로 전체 표시
+      grid.innerHTML = filtered
+        .map((work) => createWorkCardHtml(work, PINNED_YOUTUBE_IDS.includes(work.youtubeId)))
         .join("");
     }
 
